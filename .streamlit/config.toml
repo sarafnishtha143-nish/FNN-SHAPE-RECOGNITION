@@ -1,0 +1,38 @@
+# SHAPE.AI — White & Grey Neutral Theme
+[theme]
+base = "light"
+primaryColor = "#27272A"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F4F5"
+codeBackgroundColor = "#F4F4F5"
+textColor = "#18181B"
+linkColor = "#27272A"
+borderColor = "#E4E4E7"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.85rem"
+codeTextColor = "#18181B"
+baseFontSize = 14
+baseFontWeight = 400
+headingFontSizes = ["32px", "24px", "20px", "16px", "14px", "12px"]
+headingFontWeights = [600, 600, 600, 600, 500, 500]
+linkUnderline = false
+chartCategoricalColors = ["#27272A", "#52525B", "#71717A", "#A1A1AA", "#3B82F6", "#10B981", "#F59E0B"]
+dataframeBorderColor = "#E4E4E7"
+dataframeHeaderBackgroundColor = "#F4F4F5"
+paddingTop = "2rem"
+paddingBottom = "3rem"
+
+[theme.sidebar]
+backgroundColor = "#F4F4F5"
+secondaryBackgroundColor = "#E4E4E7"
+codeBackgroundColor = "#E4E4E7"
+textColor = "#18181B"
+borderColor = "#D4D4D8"
+primaryColor = "#27272A"
+dataframeHeaderBackgroundColor = "#E4E4E7"
+dataframeBorderColor = "#D4D4D8"

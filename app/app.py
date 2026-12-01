@@ -1,909 +1,652 @@
+from __future__ import annotations
 
-import streamlit as st
-print("MARKER 1: Streamlit imported", flush=True)
-
-import tensorflow as tf
-print("MARKER 2: TensorFlow imported", flush=True)
-
-import numpy as np
-print("MARKER 3: NumPy imported", flush=True)
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 import cv2
-print("MARKER 4: OpenCV imported", flush=True)
-
-import av
-print("MARKER 5: PyAV imported", flush=True)
-
+import numpy as np
+import pandas as pd
+import streamlit as st
+import tensorflow as tf
 from PIL import Image
-from pathlib import Path
 
-from streamlit_webrtc import (
-    webrtc_streamer,
-    VideoProcessorBase,
-    RTCConfiguration
+# ---------------------------------------------------------------------------
+# Page configuration
+# ---------------------------------------------------------------------------
+st.set_page_config(
+    page_title="SHAPE.AI — FNN Shape Recognition",
+    page_icon=":material/shapes:",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-print("MARKER 6: All imports completed", flush=True)
-
-# =====================================================
-# 1. PROJECT CONFIGURATION
-# =====================================================
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-MODEL_PATH = PROJECT_ROOT / "models" / "shape_recognition_model.keras"
-MODELS_DIR = PROJECT_ROOT / "models"
+# ---------------------------------------------------------------------------
+# Paths & constants
+# ---------------------------------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent.parent
+MODEL_PATH = BASE_DIR / "models" / "shape_recognition_model.keras"
+ACCURACY_PLOT_PATH = BASE_DIR / "models" / "training_accuracy.png"
+LOSS_PLOT_PATH = BASE_DIR / "models" / "training_loss.png"
+CONFUSION_MATRIX_PATH = BASE_DIR / "models" / "confusion_matrix.png"
+DATASET_DIR = BASE_DIR / "dataset"
 
 CLASS_NAMES = ["Heart", "Star", "Rhombus"]
-
-SHAPE_ICONS = {
-    "Heart": "♥",
-    "Star": "★",
-    "Rhombus": "◆"
+CLASS_ICONS = {
+    "Heart": ":material/favorite:",
+    "Star": ":material/star:",
+    "Rhombus": ":material/diamond:",
 }
-
-SHAPE_COLORS = {
-    "Heart": "#F4A0C0",
-    "Star": "#F97316",
-    "Rhombus": "#93C5FD"
-}
-
-# =====================================================
-# 2. PAGE CONFIGURATION
-# =====================================================
-
-st.set_page_config(
-    page_title="SHAPE.AI | Smart Recognition",
-    page_icon="🔶",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
-
-# =====================================================
-# 3. PREMIUM DARK THEME
-# =====================================================
-
-st.markdown("""
-<style>
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-.stApp {
-    background: #101114;
-    color: #F5F5F5;
-    font-family: 'Inter', sans-serif;
-}
-
-[data-testid="stSidebar"] {
-    background: #18191E;
-    border-right: 1px solid #303137;
-}
-
-[data-testid="stSidebar"] h1 {
-    color: #F97316;
-    font-weight: 800;
-}
-
-.main-title {
-    font-size: 38px;
-    font-weight: 800;
-    color: #F97316;
-    letter-spacing: -1px;
-}
-
-.subtitle {
-    color: #A1A1AA;
-    font-size: 15px;
-    margin-top: -8px;
-}
-
-.section-title {
-    font-size: 21px;
-    font-weight: 700;
-    color: #F5F5F5;
-}
-
-.shape-card {
-    background: linear-gradient(145deg, #222329, #191A1F);
-    border: 1px solid #34353C;
-    border-radius: 18px;
-    padding: 25px 15px;
-    text-align: center;
-    transition: all 0.3s ease;
-}
-
-.shape-card:hover {
-    border-color: #F97316;
-    transform: translateY(-4px);
-}
-
-.shape-symbol {
-    font-size: 54px;
-    margin-bottom: 8px;
-}
-
-.shape-name {
-    font-size: 19px;
-    font-weight: 700;
-    color: #FFFFFF;
-}
-
-.shape-description {
-    font-size: 12px;
-    color: #A1A1AA;
-}
-
-.metric-card {
-    background: #202127;
-    border: 1px solid #34353C;
-    border-radius: 15px;
-    padding: 20px;
-}
-
-.result-card {
-    background: linear-gradient(145deg, #272329, #1B1B20);
-    border: 1px solid #F97316;
-    border-radius: 20px;
-    padding: 28px;
-    text-align: center;
-}
-
-.result-symbol {
-    font-size: 65px;
-}
-
-.result-name {
-    font-size: 30px;
-    font-weight: 800;
-    color: #FFFFFF;
-}
-
-.result-confidence {
-    font-size: 25px;
-    font-weight: 700;
-    color: #F97316;
-}
-
-div.stButton > button {
-    background: linear-gradient(90deg, #F97316, #EA580C);
-    color: white;
-    border: none;
-    border-radius: 10px;
-    font-weight: 700;
-    min-height: 43px;
-}
-
-div.stButton > button:hover {
-    background: #EA580C;
-    color: white;
-    border: 1px solid #FB923C;
-}
-
-[data-testid="stFileUploader"] {
-    background: #1B1C22;
-    border: 1px dashed #F97316;
-    border-radius: 15px;
-    padding: 15px;
-}
-
-[data-testid="stMetric"] {
-    background: #202127;
-    padding: 17px;
-    border-radius: 14px;
-    border: 1px solid #34353C;
-}
-
-.stTabs [data-baseweb="tab"] {
-    color: #D4D4D8;
-}
-
-hr {
-    border-color: #34353C;
-}
-
-.footer {
-    text-align: center;
-    color: #777780;
-    font-size: 12px;
-    padding: 15px;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-# =====================================================
-# 4. LOAD TRAINED MODEL
-# =====================================================
-
-@st.cache_resource
-def load_model():
-
-    if MODEL_PATH.exists():
-        return tf.keras.models.load_model(MODEL_PATH)
-
-    return None
+IMAGE_SIZE = 128
 
 
-model = load_model()
+# ---------------------------------------------------------------------------
+# Cached resources & data
+# ---------------------------------------------------------------------------
+@st.cache_resource(show_spinner="Loading FNN shape recognition model...")
+def load_fnn_model() -> tf.keras.Model:
+    """Load the trained Keras FNN model once per server process."""
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(f"Trained model not found at {MODEL_PATH}")
+    return tf.keras.models.load_model(MODEL_PATH)
 
-# =====================================================
-# 5. IMAGE PREPROCESSING AND PREDICTION
-# =====================================================
 
-def preprocess_image(image):
+@st.cache_data
+def generate_reference_shape(shape_name: str, size: int = IMAGE_SIZE) -> np.ndarray:
+    """Generate a clean white-background, black-foreground reference shape."""
+    canvas = np.ones((size, size), dtype=np.uint8) * 255
+    center = size // 2
 
-    gray = cv2.cvtColor(
-        image,
-        cv2.COLOR_RGB2GRAY
+    if shape_name == "Heart":
+        t = np.linspace(0, 2 * np.pi, 150)
+        x = 16 * np.sin(t) ** 3
+        y = (
+            13 * np.cos(t)
+            - 5 * np.cos(2 * t)
+            - 2 * np.cos(3 * t)
+            - np.cos(4 * t)
+        )
+        scale = 2.5 * (size / 128.0)
+        pts = np.column_stack((x * scale + size / 2, -y * scale + size / 2)).astype(
+            np.int32
+        )
+        cv2.fillPoly(canvas, [pts], color=0)
+    elif shape_name == "Star":
+        pts_list: list[list[int]] = []
+        outer_r = 48 * (size / 128.0)
+        inner_r = 22 * (size / 128.0)
+        for i in range(10):
+            angle = -np.pi / 2 + i * np.pi / 5
+            r = outer_r if i % 2 == 0 else inner_r
+            pts_list.append(
+                [int(center + r * np.cos(angle)), int(center + r * np.sin(angle))]
+            )
+        cv2.fillPoly(canvas, [np.array(pts_list, dtype=np.int32)], color=0)
+    else:  # Rhombus
+        v_r = int(48 * (size / 128.0))
+        h_r = int(35 * (size / 128.0))
+        pts = np.array(
+            [
+                [center, center - v_r],
+                [center + h_r, center],
+                [center, center + v_r],
+                [center - h_r, center],
+            ],
+            dtype=np.int32,
+        )
+        cv2.fillPoly(canvas, [pts], color=0)
+
+    return canvas
+
+
+@st.cache_data
+def get_dataset_summary() -> tuple[pd.DataFrame, bool]:
+    """Return class counts from local dataset if present, else training spec."""
+    if DATASET_DIR.exists():
+        rows = []
+        total = 0
+        for name in CLASS_NAMES:
+            folder = DATASET_DIR / name.lower()
+            count = len(list(folder.glob("*.png"))) if folder.exists() else 0
+            total += count
+            rows.append({"Shape": name, "Images": count})
+        if total > 0:
+            return pd.DataFrame(rows), True
+
+    return (
+        pd.DataFrame(
+            [
+                {"Shape": "Heart", "Images": 1000},
+                {"Shape": "Star", "Images": 1000},
+                {"Shape": "Rhombus", "Images": 1000},
+            ]
+        ),
+        False,
     )
 
-    resized = cv2.resize(
-        gray,
-        (128, 128)
-    )
 
+# ---------------------------------------------------------------------------
+# Preprocessing & inference helpers
+# ---------------------------------------------------------------------------
+def preprocess_image(
+    pil_image: Image.Image,
+    *,
+    apply_threshold: bool = False,
+    invert_colors: bool = False,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Convert a PIL image into (model_input_1x16384, preview_128x128_uint8)."""
+    rgb = np.array(pil_image.convert("RGB"))
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+
+    if apply_threshold:
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        _, gray = cv2.threshold(
+            blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+        )
+
+    if invert_colors:
+        gray = 255 - gray
+
+    resized = cv2.resize(gray, (IMAGE_SIZE, IMAGE_SIZE), interpolation=cv2.INTER_AREA)
     normalized = resized.astype("float32") / 255.0
-
-    flattened = normalized.reshape(1, 16384)
-
-    return flattened
+    flattened = normalized.reshape(1, IMAGE_SIZE * IMAGE_SIZE)
+    return flattened, resized
 
 
-def predict_shape(image):
+def predict_shape(
+    model: tf.keras.Model, flattened: np.ndarray
+) -> tuple[str, float, pd.DataFrame]:
+    """Run FNN inference and return (predicted_label, confidence_pct, probs_df)."""
+    probs = model.predict(flattened, verbose=0)[0]
+    pred_idx = int(np.argmax(probs))
+    pred_label = CLASS_NAMES[pred_idx]
+    confidence = float(probs[pred_idx] * 100.0)
 
-    if model is None:
-        raise RuntimeError("Model not found.")
-
-    processed = preprocess_image(image)
-
-    probabilities = model.predict(
-        processed,
-        verbose=0
-    )[0]
-
-    predicted_index = int(np.argmax(probabilities))
-
-    predicted_shape = CLASS_NAMES[predicted_index]
-
-    confidence = float(probabilities[predicted_index] * 100)
-
-    return predicted_shape, confidence, probabilities
+    probs_df = pd.DataFrame(
+        {
+            "Shape": CLASS_NAMES,
+            "Confidence (%)": [round(float(p * 100.0), 2) for p in probs],
+        }
+    )
+    return pred_label, confidence, probs_df
 
 
-# =====================================================
-# 6. LIVE WEBCAM PROCESSOR
-# =====================================================
-
-class ShapeProcessor(VideoProcessorBase):
-
-    def recv(self, frame):
-
-        image = frame.to_ndarray(format="bgr24")
-
-        gray = cv2.cvtColor(
-            image,
-            cv2.COLOR_BGR2GRAY
-        )
-
-        resized = cv2.resize(
-            gray,
-            (128, 128)
-        )
-
-        normalized = resized.astype("float32") / 255.0
-
-        flattened = normalized.reshape(1, 16384)
-
-        prediction = model.predict(
-            flattened,
-            verbose=0
-        )[0]
-
-        predicted_index = int(np.argmax(prediction))
-
-        confidence = float(prediction[predicted_index] * 100)
-
-        shape_name = CLASS_NAMES[predicted_index]
-
-        text = f"{shape_name}: {confidence:.2f}%"
-
-        cv2.rectangle(
-            image,
-            (10, 10),
-            (420, 65),
-            (25, 25, 25),
-            -1
-        )
-
-        cv2.putText(
-            image,
-            text,
-            (20, 48),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.9,
-            (0, 165, 255),
-            2
-        )
-
-        return av.VideoFrame.from_ndarray(
-            image,
-            format="bgr24"
-        )
-
-
-# =====================================================
-# 7. SIDEBAR NAVIGATION
-# =====================================================
-
-with st.sidebar:
-
-    st.markdown(
-        "<h1>🔶 SHAPE.AI</h1>",
-        unsafe_allow_html=True
+def record_prediction(source: str, label: str, confidence: float, signature: str) -> None:
+    """Append a prediction to session history when the input changes."""
+    if st.session_state.get("last_prediction_sig") == signature:
+        return
+    st.session_state["last_prediction_sig"] = signature
+    st.session_state["prediction_history"].insert(
+        0,
+        {
+            "Time": datetime.now().strftime("%H:%M:%S"),
+            "Source": source,
+            "Predicted shape": label,
+            "Confidence (%)": round(confidence, 2),
+        },
     )
 
-    st.caption("SMART SHAPE RECOGNITION")
 
-    st.divider()
+def render_prediction_results(
+    source_label: str,
+    original_image: Image.Image,
+    processed_preview: np.ndarray,
+    pred_label: str,
+    confidence: float,
+    probs_df: pd.DataFrame,
+    signature: str,
+) -> None:
+    """Render side-by-side input preview, prediction summary, and class probabilities."""
+    record_prediction(source_label, pred_label, confidence, signature)
 
-    st.markdown("### MAIN MENU")
+    col_left, col_right = st.columns([1.05, 1.2], gap="medium")
 
-    page = st.radio(
-        "Navigate",
-        [
-            "Dashboard",
-            "Image Recognition",
-            "Live Webcam",
-            "Model Performance",
-            "About Project"
-        ],
-        label_visibility="collapsed"
-    )
+    with col_left:
+        with st.container(border=True):
+            st.subheader("Visual inspection")
+            img_c1, img_c2 = st.columns(2, gap="small")
+            with img_c1:
+                st.caption("Input image")
+                st.image(
+                    original_image,
+                    width="stretch",
+                    alt=f"{source_label} input image",
+                )
+            with img_c2:
+                st.caption("Model input (128×128 grayscale)")
+                st.image(
+                    processed_preview,
+                    width="stretch",
+                    alt="Preprocessed 128 by 128 grayscale image",
+                )
 
-    st.divider()
+    with col_right:
+        with st.container(border=True):
+            st.subheader("Prediction result")
+            m1, m2 = st.columns(2, gap="small")
+            with m1:
+                st.metric(
+                    "Detected shape",
+                    pred_label,
+                    border=True,
+                )
+            with m2:
+                status_text = (
+                    "High confidence"
+                    if confidence >= 80
+                    else "Moderate confidence"
+                    if confidence >= 55
+                    else "Low confidence"
+                )
+                st.metric(
+                    "Confidence score",
+                    f"{confidence:.2f}%",
+                    status_text,
+                    border=True,
+                )
 
-    st.markdown("### SYSTEM STATUS")
-
-    if model is not None:
-        st.success("FNN Model Loaded")
-    else:
-        st.error("Model Not Found")
-
-    st.caption("TensorFlow + OpenCV + Streamlit")
-
-    st.divider()
-
-    st.caption("PROJECT VERSION 1.0")
-
-# =====================================================
-# 8. DASHBOARD
-# =====================================================
-
-if page == "Dashboard":
-
-    st.markdown(
-        "<div class='main-title'>Smart Shape Recognition</div>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<div class='subtitle'>"
-        "An intelligent shape classification platform powered by FNN."
-        "</div>",
-        unsafe_allow_html=True
-    )
-
-    st.write("")
-
-    # Shape cards
-
-    col1, col2, col3 = st.columns(3)
-
-    shapes = [
-        ("♥", "Heart", "Heart Shape Recognition", "#F4A0C0"),
-        ("★", "Star", "Five Point Star Recognition", "#F97316"),
-        ("◆", "Rhombus", "Diamond Shape Recognition", "#93C5FD")
-    ]
-
-    for col, shape in zip(
-        [col1, col2, col3],
-        shapes
-    ):
-
-        symbol, name, description, color = shape
-
-        with col:
-
-            st.markdown(
-                f"""
-                <div class="shape-card">
-                    <div class="shape-symbol"
-                         style="color:{color};">
-                        {symbol}
-                    </div>
-                    <div class="shape-name">{name}</div>
-                    <div class="shape-description">
-                        {description}
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
+            st.caption("Class probability distribution")
+            st.bar_chart(
+                probs_df,
+                x="Shape",
+                y="Confidence (%)",
+                height=210,
+                alt="Class probability breakdown for Heart, Star, and Rhombus",
             )
 
-    st.write("")
-    st.divider()
 
-    st.markdown(
-        "<div class='section-title'>PROJECT OVERVIEW</div>",
-        unsafe_allow_html=True
-    )
+# ---------------------------------------------------------------------------
+# Session state initialization
+# ---------------------------------------------------------------------------
+if "prediction_history" not in st.session_state:
+    st.session_state["prediction_history"] = []
+if "last_prediction_sig" not in st.session_state:
+    st.session_state["last_prediction_sig"] = None
+if "sample_choice" not in st.session_state:
+    st.session_state["sample_choice"] = None
 
-    st.write("")
+# ---------------------------------------------------------------------------
+# Load model
+# ---------------------------------------------------------------------------
+try:
+    model = load_fnn_model()
+    model_loaded = True
+    model_error = ""
+except Exception as exc:
+    model = None
+    model_loaded = False
+    model_error = str(exc)
 
-    c1, c2, c3 = st.columns(3)
+# ---------------------------------------------------------------------------
+# Sidebar
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.markdown("### :material/shapes: SHAPE.AI")
+    st.caption("Feedforward Neural Network shape classifier")
 
-    c1.metric(
-        "Dataset Images",
-        "3,000",
-        "1,000 per class"
-    )
-
-    c2.metric(
-        "Recorded Test Result",
-        "98.33%",
-        "590 / 600 correct"
-    )
-
-    c3.metric(
-        "Shape Categories",
-        "3",
-        "Heart, Star, Rhombus"
-    )
-
-    st.write("")
-
-    st.markdown(
-        """
-        <div class="metric-card">
-            <h3 style="color:#F97316;">Welcome to SHAPE.AI</h3>
-            <p style="color:#A1A1AA;">
-            Upload an image or use your webcam to recognize
-            geometric shapes using our trained Feedforward
-            Neural Network model.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    st.write("")
-
-    left, right = st.columns(2)
-
-    with left:
-
-        st.markdown("### Technology Stack")
-
-        st.write("🐍 Python")
-        st.write("🧠 TensorFlow / Keras")
-        st.write("👁️ OpenCV")
-        st.write("📊 NumPy")
-        st.write("🌐 Streamlit")
-
-    with right:
-
-        st.markdown("### Available Features")
-
-        st.write("📤 Image Upload & Prediction")
-        st.write("📷 Live Webcam Recognition")
-        st.write("📈 Model Performance")
-        st.write("🔬 FNN Architecture Details")
-
-# =====================================================
-# 9. IMAGE RECOGNITION
-# =====================================================
-
-elif page == "Image Recognition":
-
-    st.markdown(
-        "<div class='main-title'>Image Recognition</div>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<div class='subtitle'>"
-        "Upload your image and let the FNN model identify its shape."
-        "</div>",
-        unsafe_allow_html=True
-    )
-
-    st.write("")
-
-    if model is None:
-
-        st.error("Trained model not found. Check your models folder.")
-
+    if model_loaded:
+        st.badge("Model ready", icon=":material/check_circle:", color="green")
     else:
+        st.badge("Model missing", icon=":material/error:", color="red")
+
+    st.space("small")
+
+    section = st.segmented_control(
+        "Workspace section",
+        options=["Dashboard", "Image upload", "Camera detector", "Model & metrics"],
+        default="Dashboard",
+        key="nav_section",
+        width="stretch",
+    )
+    if section is None:
+        section = "Dashboard"
+
+    st.space("small")
+    with st.container(border=True):
+        st.caption("Model specifications")
+        st.markdown(
+            """
+            - **Architecture:** 3-layer FNN
+            - **Input:** `128 × 128` (`16,384`)
+            - **Classes:** Heart, Star, Rhombus
+            - **Session runs:** """
+            + str(len(st.session_state["prediction_history"]))
+        )
+
+# ---------------------------------------------------------------------------
+# Header
+# ---------------------------------------------------------------------------
+st.title("SHAPE.AI — Smart shape recognition")
+st.caption(
+    "Classify Heart, Star, and Rhombus shapes using a trained Feedforward Neural Network (FNN)."
+)
+
+if not model_loaded:
+    st.error(
+        f"Unable to load the trained model from `{MODEL_PATH}`: {model_error}",
+        title="Model load error",
+    )
+    st.stop()
+
+assert model is not None
+
+# ---------------------------------------------------------------------------
+# Section 1: Dashboard
+# ---------------------------------------------------------------------------
+if section == "Dashboard":
+    dataset_df, is_local_dataset = get_dataset_summary()
+    total_images = int(dataset_df["Images"].sum())
+    total_params = int(model.count_params())
+
+    with st.grid(4, gap="medium"):
+        st.metric(
+            "Shape classes",
+            "3",
+            "Heart · Star · Rhombus",
+            border=True,
+            height="stretch",
+        )
+        st.metric(
+            "Training dataset",
+            f"{total_images:,}",
+            "1,000 per class" if total_images == 3000 else "Local dataset",
+            border=True,
+            height="stretch",
+        )
+        st.metric(
+            "Model parameters",
+            f"{total_params:,}",
+            "16,384 → 128 → 64 → 3",
+            border=True,
+            height="stretch",
+        )
+        st.metric(
+            "Session predictions",
+            str(len(st.session_state["prediction_history"])),
+            "Live inference log",
+            border=True,
+            height="stretch",
+        )
+
+    st.space("small")
+
+    col_gallery, col_dist = st.columns([1.25, 1.0], gap="medium")
+
+    with col_gallery:
+        with st.container(border=True):
+            st.subheader("Supported shape classes")
+            st.caption(
+                "Reference 128×128 grayscale patterns used to train the FNN."
+                if not is_local_dataset
+                else "Sample 128×128 patterns from the local training dataset."
+            )
+            g_cols = st.columns(3, gap="small")
+            for idx, shape_name in enumerate(CLASS_NAMES):
+                with g_cols[idx]:
+                    sample_img = generate_reference_shape(shape_name)
+                    st.image(
+                        sample_img,
+                        width="stretch",
+                        alt=f"Reference {shape_name} shape",
+                    )
+                    st.markdown(f"**{CLASS_ICONS[shape_name]} {shape_name}**")
+
+    with col_dist:
+        with st.container(border=True):
+            st.subheader("Dataset class balance")
+            st.caption("Equal representation across all three target classes.")
+            st.bar_chart(
+                dataset_df,
+                x="Shape",
+                y="Images",
+                height=240,
+                alt="Dataset image count per shape class",
+            )
+
+    st.space("small")
+
+    with st.container(border=True):
+        st.subheader("Recent session predictions")
+        history = st.session_state["prediction_history"]
+        if history:
+            history_df = pd.DataFrame(history)
+            st.dataframe(
+                history_df,
+                hide_index=True,
+                width="stretch",
+                alt="Recent shape recognition predictions in this session",
+            )
+        else:
+            st.caption(
+                "No predictions yet in this session. Open **Image upload** or **Camera detector** to test the model."
+            )
+
+# ---------------------------------------------------------------------------
+# Section 2: Image upload
+# ---------------------------------------------------------------------------
+elif section == "Image upload":
+    with st.container(border=True):
+        st.subheader("Upload a shape image")
+        st.caption(
+            "Upload a PNG, JPG, JPEG, or WEBP image, or click a sample button below to test instantly."
+        )
 
         uploaded_file = st.file_uploader(
-            "Upload Heart, Star or Rhombus Image",
-            type=["png", "jpg", "jpeg"],
-            help="Upload a clear image containing one shape."
+            "Choose an image file",
+            type=["png", "jpg", "jpeg", "webp"],
+            key="shape_uploader",
         )
 
-        if uploaded_file is not None:
+        btn_cols = st.columns([1, 1, 1, 1.2], gap="small")
+        with btn_cols[0]:
+            if st.button("Sample: Heart", width="stretch", key="sample_heart"):
+                st.session_state["sample_choice"] = "Heart"
+        with btn_cols[1]:
+            if st.button("Sample: Star", width="stretch", key="sample_star"):
+                st.session_state["sample_choice"] = "Star"
+        with btn_cols[2]:
+            if st.button("Sample: Rhombus", width="stretch", key="sample_rhombus"):
+                st.session_state["sample_choice"] = "Rhombus"
+        with btn_cols[3]:
+            if st.button("Clear sample", width="stretch", key="sample_clear"):
+                st.session_state["sample_choice"] = None
 
-            try:
+        opt_c1, opt_c2 = st.columns(2, gap="small")
+        with opt_c1:
+            apply_thresh_upload = st.toggle(
+                "Auto-threshold background",
+                value=False,
+                key="upload_thresh",
+                help="Useful for photos of hand-drawn shapes on paper.",
+            )
+        with opt_c2:
+            invert_upload = st.toggle(
+                "Invert colors (light shape on dark background)",
+                value=False,
+                key="upload_invert",
+            )
 
-                image = Image.open(uploaded_file).convert("RGB")
+    active_image: Image.Image | None = None
+    source_name = ""
+    sig = ""
 
-                image_array = np.array(image)
+    if uploaded_file is not None:
+        active_image = Image.open(uploaded_file)
+        source_name = f"Upload ({uploaded_file.name})"
+        sig = f"upload:{uploaded_file.name}:{uploaded_file.size}:{apply_thresh_upload}:{invert_upload}"
+    elif st.session_state["sample_choice"] is not None:
+        chosen = st.session_state["sample_choice"]
+        arr = generate_reference_shape(chosen, size=256)
+        active_image = Image.fromarray(arr)
+        source_name = f"Sample ({chosen})"
+        sig = f"sample:{chosen}:{apply_thresh_upload}:{invert_upload}"
 
-                col1, col2 = st.columns([1, 1])
-
-                with col1:
-
-                    st.markdown("### Uploaded Image")
-
-                    st.image(
-                        image,
-                        use_container_width=True
-                    )
-
-                with col2:
-
-                    st.markdown("### Recognition")
-
-                    st.write(
-                        "Click below to run the trained FNN model."
-                    )
-
-                    if st.button(
-                        "🔍 ANALYZE IMAGE",
-                        use_container_width=True
-                    ):
-
-                        with st.spinner("Analyzing image..."):
-
-                            predicted_shape, confidence, probabilities = predict_shape(
-                                image_array
-                            )
-
-                        color = SHAPE_COLORS[predicted_shape]
-
-                        symbol = SHAPE_ICONS[predicted_shape]
-
-                        st.markdown(
-                            f"""
-                            <div class="result-card">
-                                <div class="result-symbol"
-                                     style="color:{color};">
-                                    {symbol}
-                                </div>
-                                <div class="result-name">
-                                    {predicted_shape}
-                                </div>
-                                <div class="result-confidence">
-                                    {confidence:.2f}%
-                                </div>
-                                <p style="color:#A1A1AA;">
-                                    Prediction Confidence
-                                </p>
-                            </div>
-                            """,
-                            unsafe_allow_html=True
-                        )
-
-                        st.progress(
-                            confidence / 100
-                        )
-
-                        st.success(
-                            f"Recognized Shape: {predicted_shape}"
-                        )
-
-                        st.markdown("### Class Probabilities")
-
-                        for name, probability in zip(
-                            CLASS_NAMES,
-                            probabilities
-                        ):
-
-                            st.write(
-                                f"{SHAPE_ICONS[name]} {name}: "
-                                f"{probability * 100:.2f}%"
-                            )
-
-                            st.progress(float(probability))
-
-            except Exception as error:
-
-                st.error(f"Unable to process image: {error}")
-
-# =====================================================
-# 10. LIVE WEBCAM
-# =====================================================
-
-elif page == "Live Webcam":
-
-    st.markdown(
-        "<div class='main-title'>Live Webcam Recognition</div>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<div class='subtitle'>"
-        "Real-time shape classification using your camera."
-        "</div>",
-        unsafe_allow_html=True
-    )
-
-    st.write("")
-
-    if model is None:
-
-        st.error("Trained model not found.")
-
+    if active_image is not None:
+        flattened, preview = preprocess_image(
+            active_image,
+            apply_threshold=apply_thresh_upload,
+            invert_colors=invert_upload,
+        )
+        pred_label, confidence, probs_df = predict_shape(model, flattened)
+        render_prediction_results(
+            source_name,
+            active_image,
+            preview,
+            pred_label,
+            confidence,
+            probs_df,
+            sig,
+        )
     else:
+        st.caption("Waiting for an uploaded image or sample selection.")
 
-        st.info(
-            "Allow camera permission in your browser to start recognition."
-        )
-
-        webrtc_streamer(
-            key="shape-ai-camera",
-            video_processor_factory=ShapeProcessor,
-            media_stream_constraints={
-                "video": True,
-                "audio": False
-            },
-            rtc_configuration=RTCConfiguration({
-                "iceServers": [
-                    {
-                        "urls": [
-                            "stun:stun.l.google.com:19302"
-                        ]
-                    }
-                ]
-            }),
-            async_processing=True
-        )
-
+# ---------------------------------------------------------------------------
+# Section 3: Camera detector
+# ---------------------------------------------------------------------------
+elif section == "Camera detector":
+    with st.container(border=True):
+        st.subheader("Live camera shape detector")
         st.caption(
-            "Press STOP to close your webcam session."
+            "Take a photo of a dark-ink Heart, Star, or Rhombus on plain white paper for best accuracy."
         )
 
-# =====================================================
-# 11. MODEL PERFORMANCE
-# =====================================================
-
-elif page == "Model Performance":
-
-    st.markdown(
-        "<div class='main-title'>Model Performance</div>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<div class='subtitle'>"
-        "Training history and model evaluation visualizations."
-        "</div>",
-        unsafe_allow_html=True
-    )
-
-    st.write("")
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Recorded Accuracy", "98.33%")
-    c2.metric("Correct Predictions", "590")
-    c3.metric("Evaluation Images", "600")
-
-    st.divider()
-
-    accuracy_path = MODELS_DIR / "training_accuracy.png"
-
-    loss_path = MODELS_DIR / "training_loss.png"
-
-    confusion_path = MODELS_DIR / "confusion_matrix.png"
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        st.markdown("### Training Accuracy")
-
-        if accuracy_path.exists():
-
-            st.image(
-                str(accuracy_path),
-                use_container_width=True
+        cam_opt1, cam_opt2 = st.columns(2, gap="small")
+        with cam_opt1:
+            apply_thresh_cam = st.toggle(
+                "Adaptive Otsu threshold (recommended for paper)",
+                value=True,
+                key="cam_thresh",
+            )
+        with cam_opt2:
+            invert_cam = st.toggle(
+                "Invert colors",
+                value=False,
+                key="cam_invert",
             )
 
-        else:
+        camera_frame = st.camera_input(
+            "Capture shape from webcam",
+            key="shape_camera_input",
+        )
 
-            st.warning("Training accuracy graph not found.")
+    if camera_frame is not None:
+        cam_pil = Image.open(camera_frame)
+        flattened, preview = preprocess_image(
+            cam_pil,
+            apply_threshold=apply_thresh_cam,
+            invert_colors=invert_cam,
+        )
+        pred_label, confidence, probs_df = predict_shape(model, flattened)
+        sig = f"camera:{camera_frame.size}:{apply_thresh_cam}:{invert_cam}"
+        render_prediction_results(
+            "Camera",
+            cam_pil,
+            preview,
+            pred_label,
+            confidence,
+            probs_df,
+            sig,
+        )
 
-    with col2:
+# ---------------------------------------------------------------------------
+# Section 4: Model & metrics
+# ---------------------------------------------------------------------------
+elif section == "Model & metrics":
+    layer_rows: list[dict[str, Any]] = []
+    for layer in model.layers:
+        output_shape = getattr(layer, "output_shape", None)
+        if output_shape is None and hasattr(layer, "output"):
+            output_shape = tuple(layer.output.shape)
+        activation = (
+            layer.activation.__name__
+            if hasattr(layer, "activation") and layer.activation is not None
+            else "—"
+        )
+        layer_rows.append(
+            {
+                "Layer": layer.name,
+                "Type": layer.__class__.__name__,
+                "Output shape": str(output_shape),
+                "Activation": activation,
+                "Parameters": int(layer.count_params()),
+            }
+        )
 
-        st.markdown("### Training Loss")
-
-        if loss_path.exists():
-
-            st.image(
-                str(loss_path),
-                use_container_width=True
+    arch_col, meta_col = st.columns([1.4, 1.0], gap="medium")
+    with arch_col:
+        with st.container(border=True):
+            st.subheader("FNN layer architecture")
+            st.dataframe(
+                pd.DataFrame(layer_rows),
+                hide_index=True,
+                width="stretch",
+                alt="FNN model layer architecture and parameter counts",
             )
 
-        else:
+    with meta_col:
+        with st.container(border=True):
+            st.subheader("Training configuration")
+            config_df = pd.DataFrame(
+                [
+                    {"Setting": "Optimizer", "Value": "Adam"},
+                    {"Setting": "Loss function", "Value": "Sparse Categorical Crossentropy"},
+                    {"Setting": "Epochs", "Value": "20"},
+                    {"Setting": "Batch size", "Value": "32"},
+                    {"Setting": "Train / test split", "Value": "80% / 20% stratified"},
+                    {"Setting": "Total parameters", "Value": f"{model.count_params():,}"},
+                ]
+            )
+            st.dataframe(
+                config_df,
+                hide_index=True,
+                width="stretch",
+                alt="Training hyperparameters and optimizer configuration",
+            )
 
-            st.warning("Training loss graph not found.")
+    st.space("small")
 
-    st.divider()
-
-    st.markdown("### Confusion Matrix")
-
-    if confusion_path.exists():
-
-        st.image(
-            str(confusion_path),
-            use_container_width=True
-        )
-
-    else:
-
-        st.warning("Confusion matrix not found.")
-
-    st.caption(
-        "The displayed 98.33% is the result from the existing "
-        "evaluation run. The same split was also used for validation."
-    )
-
-# =====================================================
-# 12. ABOUT PROJECT
-# =====================================================
-
-elif page == "About Project":
-
-    st.markdown(
-        "<div class='main-title'>About SHAPE.AI</div>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<div class='subtitle'>"
-        "Understanding the technology behind our recognition system."
-        "</div>",
-        unsafe_allow_html=True
-    )
-
-    st.write("")
-
-    st.markdown("### Project Description")
-
-    st.write("""
-    SHAPE.AI is an intelligent shape recognition application
-    that classifies three geometric shapes using a Feedforward
-    Neural Network.
-
-    The application integrates Python, TensorFlow, OpenCV
-    and Streamlit for image-based and live camera recognition.
-    """)
-
-    st.divider()
-
-    st.markdown("### Recognized Shape Classes")
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
-
-        st.markdown(
-            "<h1 style='color:#F4A0C0;'>♥</h1> **Heart**",
-            unsafe_allow_html=True
-        )
-
-    with c2:
-
-        st.markdown(
-            "<h1 style='color:#F97316;'>★</h1> **Star**",
-            unsafe_allow_html=True
-        )
-
-    with c3:
-
-        st.markdown(
-            "<h1 style='color:#93C5FD;'>◆</h1> **Rhombus**",
-            unsafe_allow_html=True
-        )
-
-    st.divider()
-
-    st.markdown("### Technologies Used")
-
-    technologies = [
-        "Python",
-        "TensorFlow",
-        "Keras",
-        "OpenCV",
-        "NumPy",
-        "Matplotlib",
-        "Scikit-learn",
-        "Streamlit"
+    eval_cols = st.columns(3, gap="medium")
+    plots = [
+        (eval_cols[0], "Training accuracy", ACCURACY_PLOT_PATH, "Training and validation accuracy curve"),
+        (eval_cols[1], "Training loss", LOSS_PLOT_PATH, "Training and validation loss curve"),
+        (eval_cols[2], "Confusion matrix", CONFUSION_MATRIX_PATH, "Model confusion matrix on test split"),
     ]
+    for col, title, plot_path, alt_text in plots:
+        with col:
+            with st.container(border=True):
+                st.markdown(f"**{title}**")
+                if plot_path.exists():
+                    st.image(str(plot_path), width="stretch", alt=alt_text)
+                else:
+                    st.caption(f"Plot not found at `{plot_path.name}`.")
 
-    cols = st.columns(4)
+    st.space("small")
 
-    for index, technology in enumerate(technologies):
-
-        with cols[index % 4]:
-
-            st.markdown(
-                f"""
-                <div class="metric-card"
-                     style="text-align:center;margin-bottom:10px;">
-                    <b>{technology}</b>
-                </div>
-                """,
-                unsafe_allow_html=True
+    with st.container(border=True):
+        st.subheader("Session prediction log")
+        history = st.session_state["prediction_history"]
+        if history:
+            history_df = pd.DataFrame(history)
+            st.dataframe(
+                history_df,
+                hide_index=True,
+                width="stretch",
+                alt="Full session prediction history log",
             )
+            act1, act2 = st.columns([1, 1], gap="small")
+            with act1:
+                st.download_button(
+                    "Download log as CSV",
+                    data=history_df.to_csv(index=False).encode("utf-8"),
+                    file_name="shape_ai_predictions.csv",
+                    mime="text/csv",
+                    width="stretch",
+                )
+            with act2:
+                if st.button("Clear session log", width="stretch", key="clear_log_btn"):
+                    st.session_state["prediction_history"] = []
+                    st.session_state["last_prediction_sig"] = None
+                    st.rerun()
+        else:
+            st.caption("No predictions logged in this session yet.")
 
-    st.divider()
-
-    st.markdown("### FNN Model Architecture")
-
-    st.code("""
-INPUT LAYER
-16384 Features
-
-       ↓
-
-HIDDEN LAYER 1
-128 Neurons | ReLU
-
-       ↓
-
-HIDDEN LAYER 2
-64 Neurons | ReLU
-
-       ↓
-
-OUTPUT LAYER
-3 Neurons | Softmax
-
-Optimizer: Adam
-Loss: Sparse Categorical Crossentropy
-""")
-
-    st.markdown("### Dataset Information")
-
-    st.write("""
-    Heart: 1,000 Images
-
-    Star: 1,000 Images
-
-    Rhombus: 1,000 Images
-
-    Total: 3,000 Images
-    """)
-
-    st.metric("Recorded Evaluation Result", "98.33%")
-
-# =====================================================
-# 13. FOOTER
-# =====================================================
-
-st.divider()
-
-st.markdown(
-    """
-    <div class="footer">
-        <b style="color:#F97316;">SHAPE.AI</b>
-        <br>
-        Smart Shape Recognition Platform
-        <br>
-        Built with Python · TensorFlow · OpenCV · Streamlit
-    </div>
-    """,
-    unsafe_allow_html=True
-)
