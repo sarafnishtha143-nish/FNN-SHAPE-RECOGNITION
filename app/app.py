@@ -1,17 +1,29 @@
 
 import streamlit as st
+print("MARKER 1: Streamlit imported", flush=True)
+
 import tensorflow as tf
+print("MARKER 2: TensorFlow imported", flush=True)
+
 import numpy as np
+print("MARKER 3: NumPy imported", flush=True)
+
 import cv2
+print("MARKER 4: OpenCV imported", flush=True)
+
 import av
+print("MARKER 5: PyAV imported", flush=True)
 
 from PIL import Image
 from pathlib import Path
+
 from streamlit_webrtc import (
     webrtc_streamer,
     VideoProcessorBase,
     RTCConfiguration
 )
+
+print("MARKER 6: All imports completed", flush=True)
 
 # =====================================================
 # 1. PROJECT CONFIGURATION
