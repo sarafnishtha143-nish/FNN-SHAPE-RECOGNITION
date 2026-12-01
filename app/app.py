@@ -4,12 +4,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
 import pandas as pd
 import streamlit as st
 import tensorflow as tf
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 # ---------------------------------------------------------------------------
 # Page configuration
@@ -54,7 +53,8 @@ def load_fnn_model() -> tf.keras.Model:
 @st.cache_data
 def generate_reference_shape(shape_name: str, size: int = IMAGE_SIZE) -> np.ndarray:
     """Generate a clean white-background, black-foreground reference shape."""
-    canvas = np.ones((size, size), dtype=np.uint8) * 255
+    img = Image.new("L", (size, size), color=255)
+    draw = ImageDraw.Draw(img)
     center = size // 2
 
     if shape_name == "Heart":
@@ -67,36 +67,34 @@ def generate_reference_shape(shape_name: str, size: int = IMAGE_SIZE) -> np.ndar
             - np.cos(4 * t)
         )
         scale = 2.5 * (size / 128.0)
-        pts = np.column_stack((x * scale + size / 2, -y * scale + size / 2)).astype(
-            np.int32
-        )
-        cv2.fillPoly(canvas, [pts], color=0)
+        pts = [
+            (int(px), int(py))
+            for px, py in zip(x * scale + size / 2, -y * scale + size / 2)
+        ]
+        draw.polygon(pts, fill=0)
     elif shape_name == "Star":
-        pts_list: list[list[int]] = []
+        pts_list: list[tuple[int, int]] = []
         outer_r = 48 * (size / 128.0)
         inner_r = 22 * (size / 128.0)
         for i in range(10):
             angle = -np.pi / 2 + i * np.pi / 5
             r = outer_r if i % 2 == 0 else inner_r
             pts_list.append(
-                [int(center + r * np.cos(angle)), int(center + r * np.sin(angle))]
+                (int(center + r * np.cos(angle)), int(center + r * np.sin(angle)))
             )
-        cv2.fillPoly(canvas, [np.array(pts_list, dtype=np.int32)], color=0)
+        draw.polygon(pts_list, fill=0)
     else:  # Rhombus
         v_r = int(48 * (size / 128.0))
         h_r = int(35 * (size / 128.0))
-        pts = np.array(
-            [
-                [center, center - v_r],
-                [center + h_r, center],
-                [center, center + v_r],
-                [center - h_r, center],
-            ],
-            dtype=np.int32,
-        )
-        cv2.fillPoly(canvas, [pts], color=0)
+        pts = [
+            (center, center - v_r),
+            (center + h_r, center),
+            (center, center + v_r),
+            (center - h_r, center),
+        ]
+        draw.polygon(pts, fill=0)
 
-    return canvas
+    return np.array(img, dtype=np.uint8)
 
 
 @st.cache_data
@@ -128,6 +126,32 @@ def get_dataset_summary() -> tuple[pd.DataFrame, bool]:
 # ---------------------------------------------------------------------------
 # Preprocessing & inference helpers
 # ---------------------------------------------------------------------------
+def _otsu_threshold(gray: np.ndarray) -> np.ndarray:
+    """Apply Otsu binary thresholding using pure NumPy."""
+    hist = np.bincount(gray.ravel(), minlength=256).astype(np.float64)
+    total = gray.size
+    sum_total = np.dot(np.arange(256), hist)
+    sum_b = 0.0
+    w_b = 0.0
+    max_var = -1.0
+    thresh = 127
+    for t in range(256):
+        w_b += hist[t]
+        if w_b == 0:
+            continue
+        w_f = total - w_b
+        if w_f == 0:
+            break
+        sum_b += t * hist[t]
+        m_b = sum_b / w_b
+        m_f = (sum_total - sum_b) / w_f
+        var_between = w_b * w_f * (m_b - m_f) ** 2
+        if var_between > max_var:
+            max_var = var_between
+            thresh = t
+    return np.where(gray > thresh, np.uint8(255), np.uint8(0))
+
+
 def preprocess_image(
     pil_image: Image.Image,
     *,
@@ -135,19 +159,21 @@ def preprocess_image(
     invert_colors: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Convert a PIL image into (model_input_1x16384, preview_128x128_uint8)."""
-    rgb = np.array(pil_image.convert("RGB"))
-    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    gray_img = pil_image.convert("L")
 
     if apply_threshold:
-        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-        _, gray = cv2.threshold(
-            blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
-        )
+        gray_img = gray_img.filter(ImageFilter.GaussianBlur(radius=1.2))
+        gray_arr = _otsu_threshold(np.array(gray_img, dtype=np.uint8))
+        gray_img = Image.fromarray(gray_arr, mode="L")
+
+    resized_img = gray_img.resize(
+        (IMAGE_SIZE, IMAGE_SIZE), Image.Resampling.BILINEAR
+    )
+    resized = np.array(resized_img, dtype=np.uint8)
 
     if invert_colors:
-        gray = 255 - gray
+        resized = 255 - resized
 
-    resized = cv2.resize(gray, (IMAGE_SIZE, IMAGE_SIZE), interpolation=cv2.INTER_AREA)
     normalized = resized.astype("float32") / 255.0
     flattened = normalized.reshape(1, IMAGE_SIZE * IMAGE_SIZE)
     return flattened, resized
