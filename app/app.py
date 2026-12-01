@@ -31,12 +31,166 @@ CONFUSION_MATRIX_PATH = BASE_DIR / "models" / "confusion_matrix.png"
 DATASET_DIR = BASE_DIR / "dataset"
 
 CLASS_NAMES = ["Heart", "Star", "Rhombus"]
-CLASS_ICONS = {
-    "Heart": ":material/favorite:",
-    "Star": ":material/star:",
-    "Rhombus": ":material/diamond:",
+SECTIONS = ["Dashboard", "Image upload", "Camera detector", "Model & metrics"]
+SECTION_ICONS = {
+    "Dashboard": ":material/dashboard:",
+    "Image upload": ":material/upload_file:",
+    "Camera detector": ":material/photo_camera:",
+    "Model & metrics": ":material/neurology:",
+}
+SHAPE_STYLE = {
+    "Heart": {
+        "icon": ":material/favorite:",
+        "color_rgb": (236, 72, 153),  # Pink
+        "bg_rgb": (253, 242, 248),
+        "badge_color": "red",
+        "hex": "#EC4899",
+    },
+    "Star": {
+        "icon": ":material/star:",
+        "color_rgb": (217, 119, 6),  # Warm Gold
+        "bg_rgb": (255, 251, 235),
+        "badge_color": "orange",
+        "hex": "#D97706",
+    },
+    "Rhombus": {
+        "icon": ":material/diamond:",
+        "color_rgb": (141, 110, 99),  # Warm Light Brown
+        "bg_rgb": (245, 239, 234),
+        "badge_color": "violet",
+        "hex": "#8D6E63",
+    },
 }
 IMAGE_SIZE = 128
+
+
+# ---------------------------------------------------------------------------
+# Visual enhancements: Flying background tools, bold title bar, hover/click FX
+# ---------------------------------------------------------------------------
+def inject_visual_polish() -> None:
+    """Render subtle flying background tools, bold styling, and hover/click effects."""
+    st.html(
+        """
+        <style>
+        /* Keep main app layered cleanly above floating background tools */
+        [data-testid="stAppViewContainer"] {
+            background: linear-gradient(180deg, #FFFFFF 0%, #F7F5F2 55%, #F4F4F5 100%);
+        }
+        [data-testid="stMainBlockContainer"] {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Bold typography & crisp cards */
+        h1, h2, h3 {
+            font-weight: 800 !important;
+            letter-spacing: -0.02em;
+        }
+
+        /* Title bar styling */
+        .st-key-title_bar {
+            background: linear-gradient(135deg, #FFFFFF 0%, #F5EFEA 60%, #F4F4F5 100%);
+            border: 1.5px solid #D7C8BA !important;
+            border-radius: 14px !important;
+            padding: 0.75rem 1.25rem !important;
+            box-shadow: 0 4px 18px rgba(141, 110, 99, 0.08);
+        }
+
+        /* Separate enhanced sidebar with warm light-brown/grey border & shadow */
+        [data-testid="stSidebar"] {
+            border-right: 2px solid #D7C8BA !important;
+            box-shadow: 4px 0 20px rgba(141, 110, 99, 0.08);
+        }
+
+        /* Make sidebar collapse/expand arrow prominent */
+        [data-testid="stSidebarCollapseButton"] button,
+        [data-testid="collapsedControl"] button {
+            background-color: #E8DDD3 !important;
+            border: 1.5px solid #C4B09E !important;
+            border-radius: 8px !important;
+            transition: transform 0.2s ease, background-color 0.2s ease !important;
+        }
+        [data-testid="stSidebarCollapseButton"] button:hover,
+        [data-testid="collapsedControl"] button:hover {
+            background-color: #D7C8BA !important;
+            transform: scale(1.08);
+        }
+
+        /* Hover & click effects on all buttons and interactive options */
+        div.stButton > button,
+        div.stDownloadButton > button,
+        [data-baseweb="segmented-control"] button {
+            font-weight: 700 !important;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease !important;
+        }
+        div.stButton > button:hover,
+        div.stDownloadButton > button:hover,
+        [data-baseweb="segmented-control"] button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(141, 110, 99, 0.18) !important;
+            border-color: #8D6E63 !important;
+        }
+        div.stButton > button:active,
+        div.stDownloadButton > button:active,
+        [data-baseweb="segmented-control"] button:active {
+            transform: scale(0.97) !important;
+            box-shadow: 0 2px 6px rgba(141, 110, 99, 0.22) !important;
+        }
+
+        /* Hover lift on metric cards */
+        [data-testid="stMetric"] {
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        [data-testid="stMetric"]:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(141, 110, 99, 0.12);
+            border-color: #C4A484 !important;
+        }
+
+        /* Flying background tools & shapes layer */
+        .floating-tools-bg {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 0;
+        }
+        .float-item {
+            position: absolute;
+            font-size: 28px;
+            font-weight: 800;
+            opacity: 0.14;
+            user-select: none;
+            animation: floatDrift 16s ease-in-out infinite;
+        }
+        .float-1 { top: 10%; left: 12%; color: #EC4899; font-size: 34px; animation-duration: 14s; }
+        .float-2 { top: 22%; left: 78%; color: #8D6E63; font-size: 30px; animation-duration: 18s; animation-delay: -3s; }
+        .float-3 { top: 48%; left: 88%; color: #D97706; font-size: 36px; animation-duration: 15s; animation-delay: -6s; }
+        .float-4 { top: 70%; left: 18%; color: #71717A; font-size: 32px; animation-duration: 20s; animation-delay: -2s; }
+        .float-5 { top: 82%; left: 68%; color: #EC4899; font-size: 28px; animation-duration: 17s; animation-delay: -8s; }
+        .float-6 { top: 36%; left: 46%; color: #A67B5B; font-size: 26px; animation-duration: 22s; animation-delay: -5s; }
+        .float-7 { top: 60%; left: 54%; color: #52525B; font-size: 30px; animation-duration: 19s; animation-delay: -10s; }
+
+        @keyframes floatDrift {
+            0%   { transform: translate(0px, 0px) rotate(0deg); }
+            25%  { transform: translate(18px, -24px) rotate(12deg); }
+            50%  { transform: translate(-12px, -40px) rotate(-8deg); }
+            75%  { transform: translate(-22px, -16px) rotate(10deg); }
+            100% { transform: translate(0px, 0px) rotate(0deg); }
+        }
+        </style>
+
+        <div class="floating-tools-bg" aria-hidden="true">
+            <span class="float-item float-1">♥</span>
+            <span class="float-item float-2">◆</span>
+            <span class="float-item float-3">★</span>
+            <span class="float-item float-4">⚙</span>
+            <span class="float-item float-5">♥</span>
+            <span class="float-item float-6">◈</span>
+            <span class="float-item float-7">✦</span>
+        </div>
+        """
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -51,9 +205,21 @@ def load_fnn_model() -> tf.keras.Model:
 
 
 @st.cache_data
-def generate_reference_shape(shape_name: str, size: int = IMAGE_SIZE) -> np.ndarray:
-    """Generate a clean white-background, black-foreground reference shape."""
-    img = Image.new("L", (size, size), color=255)
+def generate_reference_shape(
+    shape_name: str,
+    size: int = IMAGE_SIZE,
+    *,
+    colored: bool = False,
+) -> np.ndarray:
+    """Generate a reference shape (colored for UI gallery, or black-on-white for FNN)."""
+    style = SHAPE_STYLE.get(shape_name, SHAPE_STYLE["Rhombus"])
+    if colored:
+        img = Image.new("RGB", (size, size), color=style["bg_rgb"])
+        fill_color: Any = style["color_rgb"]
+    else:
+        img = Image.new("L", (size, size), color=255)
+        fill_color = 0
+
     draw = ImageDraw.Draw(img)
     center = size // 2
 
@@ -71,7 +237,7 @@ def generate_reference_shape(shape_name: str, size: int = IMAGE_SIZE) -> np.ndar
             (int(px), int(py))
             for px, py in zip(x * scale + size / 2, -y * scale + size / 2)
         ]
-        draw.polygon(pts, fill=0)
+        draw.polygon(pts, fill=fill_color)
     elif shape_name == "Star":
         pts_list: list[tuple[int, int]] = []
         outer_r = 48 * (size / 128.0)
@@ -82,7 +248,7 @@ def generate_reference_shape(shape_name: str, size: int = IMAGE_SIZE) -> np.ndar
             pts_list.append(
                 (int(center + r * np.cos(angle)), int(center + r * np.sin(angle)))
             )
-        draw.polygon(pts_list, fill=0)
+        draw.polygon(pts_list, fill=fill_color)
     else:  # Rhombus
         v_r = int(48 * (size / 128.0))
         h_r = int(35 * (size / 128.0))
@@ -92,7 +258,7 @@ def generate_reference_shape(shape_name: str, size: int = IMAGE_SIZE) -> np.ndar
             (center, center + v_r),
             (center - h_r, center),
         ]
-        draw.polygon(pts, fill=0)
+        draw.polygon(pts, fill=fill_color)
 
     return np.array(img, dtype=np.uint8)
 
@@ -213,6 +379,12 @@ def record_prediction(source: str, label: str, confidence: float, signature: str
     )
 
 
+def jump_to(target_section: str) -> None:
+    """Navigate cleanly to a target workspace section."""
+    st.session_state["active_section"] = target_section
+    st.session_state["nav_section"] = target_section
+
+
 def render_prediction_results(
     source_label: str,
     original_image: Image.Image,
@@ -224,6 +396,7 @@ def render_prediction_results(
 ) -> None:
     """Render side-by-side input preview, prediction summary, and class probabilities."""
     record_prediction(source_label, pred_label, confidence, signature)
+    shape_meta = SHAPE_STYLE.get(pred_label, SHAPE_STYLE["Rhombus"])
 
     col_left, col_right = st.columns([1.05, 1.2], gap="medium")
 
@@ -232,14 +405,14 @@ def render_prediction_results(
             st.subheader("Visual inspection")
             img_c1, img_c2 = st.columns(2, gap="small")
             with img_c1:
-                st.caption("Input image")
+                st.caption("**Input image**")
                 st.image(
                     original_image,
                     width="stretch",
                     alt=f"{source_label} input image",
                 )
             with img_c2:
-                st.caption("Model input (128×128 grayscale)")
+                st.caption("**Model input (128×128 grayscale)**")
                 st.image(
                     processed_preview,
                     width="stretch",
@@ -249,6 +422,12 @@ def render_prediction_results(
     with col_right:
         with st.container(border=True):
             st.subheader("Prediction result")
+            st.badge(
+                f"{pred_label} detected",
+                icon=shape_meta["icon"],
+                color=shape_meta["badge_color"],
+            )
+            st.space("small")
             m1, m2 = st.columns(2, gap="small")
             with m1:
                 st.metric(
@@ -271,7 +450,7 @@ def render_prediction_results(
                     border=True,
                 )
 
-            st.caption("Class probability distribution")
+            st.caption("**Class probability distribution**")
             st.bar_chart(
                 probs_df,
                 x="Shape",
@@ -290,6 +469,13 @@ if "last_prediction_sig" not in st.session_state:
     st.session_state["last_prediction_sig"] = None
 if "sample_choice" not in st.session_state:
     st.session_state["sample_choice"] = None
+if "active_section" not in st.session_state:
+    st.session_state["active_section"] = "Dashboard"
+if "nav_section" not in st.session_state:
+    st.session_state["nav_section"] = "Dashboard"
+
+# Inject visual polish (flying tools, title bar, sidebar & hover effects)
+inject_visual_polish()
 
 # ---------------------------------------------------------------------------
 # Load model
@@ -304,48 +490,85 @@ except Exception as exc:
     model_error = str(exc)
 
 # ---------------------------------------------------------------------------
-# Sidebar
+# Sidebar (Separate enhanced panel with arrow jump controls)
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("### :material/shapes: SHAPE.AI")
-    st.caption("Feedforward Neural Network shape classifier")
+    st.markdown("## :material/shapes: **SHAPE.AI**")
+    st.caption("**Feedforward Neural Network** · Smart Shape Studio")
 
     if model_loaded:
-        st.badge("Model ready", icon=":material/check_circle:", color="green")
+        st.badge("Model active", icon=":material/check_circle:", color="green")
     else:
         st.badge("Model missing", icon=":material/error:", color="red")
 
     st.space("small")
+    st.markdown("**Jump to section** :material/arrow_downward:")
 
-    section = st.segmented_control(
-        "Workspace section",
-        options=["Dashboard", "Image upload", "Camera detector", "Model & metrics"],
-        default="Dashboard",
-        key="nav_section",
-        width="stretch",
-    )
-    if section is None:
-        section = "Dashboard"
+    for sec in SECTIONS:
+        is_active = st.session_state["active_section"] == sec
+        btn_type = "primary" if is_active else "secondary"
+        if st.button(
+            f"{SECTION_ICONS[sec]}  {sec}",
+            key=f"side_jump_{sec}",
+            icon=":material/arrow_forward:",
+            icon_position="right",
+            type=btn_type,
+            width="stretch",
+        ):
+            jump_to(sec)
+            st.rerun()
 
     st.space("small")
     with st.container(border=True):
-        st.caption("Model specifications")
+        st.markdown("**Shape palette**")
         st.markdown(
-            """
+            f":red-badge[:material/favorite: Pink Heart]  "
+            f":orange-badge[:material/star: Gold Star]  "
+            f":violet-badge[:material/diamond: Brown Rhombus]"
+        )
+
+    st.space("small")
+    with st.container(border=True):
+        st.markdown("**Model specs**")
+        st.markdown(
+            f"""
             - **Architecture:** 3-layer FNN
             - **Input:** `128 × 128` (`16,384`)
-            - **Classes:** Heart, Star, Rhombus
-            - **Session runs:** """
-            + str(len(st.session_state["prediction_history"]))
+            - **Session runs:** **{len(st.session_state["prediction_history"])}**
+            """
         )
 
 # ---------------------------------------------------------------------------
-# Header
+# Top Title Bar + Quick-Jump Bar
 # ---------------------------------------------------------------------------
-st.title("SHAPE.AI — Smart shape recognition")
-st.caption(
-    "Classify Heart, Star, and Rhombus shapes using a trained Feedforward Neural Network (FNN)."
-)
+with st.container(border=True, key="title_bar"):
+    tb_left, tb_right = st.columns([2.2, 1.3], vertical_alignment="center")
+    with tb_left:
+        st.markdown(
+            "## :material/shapes: **SHAPE.AI — Smart Shape Recognition**"
+        )
+        st.caption(
+            "**Bold FNN Vision Studio** · Classify **Heart**, **Star**, and **Rhombus** via dashboard, image upload, or live camera."
+        )
+    with tb_right:
+        st.markdown(
+            ":red-badge[:material/favorite: Heart] "
+            ":orange-badge[:material/star: Star] "
+            ":violet-badge[:material/diamond: Rhombus]"
+        )
+        nav_choice = st.segmented_control(
+            "Quick section jump",
+            options=SECTIONS,
+            key="nav_section",
+            label_visibility="collapsed",
+            width="stretch",
+        )
+        if nav_choice and nav_choice != st.session_state["active_section"]:
+            st.session_state["active_section"] = nav_choice
+
+section = st.session_state["active_section"]
+
+st.space("small")
 
 if not model_loaded:
     st.error(
@@ -400,32 +623,45 @@ if section == "Dashboard":
 
     with col_gallery:
         with st.container(border=True):
-            st.subheader("Supported shape classes")
+            st.subheader("Colored shape gallery")
             st.caption(
-                "Reference 128×128 grayscale patterns used to train the FNN."
-                if not is_local_dataset
-                else "Sample 128×128 patterns from the local training dataset."
+                "**Pink Heart**, **Gold Star**, and **Light-Brown Rhombus** — click a jump button below to test."
             )
             g_cols = st.columns(3, gap="small")
             for idx, shape_name in enumerate(CLASS_NAMES):
+                meta = SHAPE_STYLE[shape_name]
                 with g_cols[idx]:
-                    sample_img = generate_reference_shape(shape_name)
+                    colored_img = generate_reference_shape(shape_name, colored=True)
                     st.image(
-                        sample_img,
+                        colored_img,
                         width="stretch",
-                        alt=f"Reference {shape_name} shape",
+                        alt=f"Colored {shape_name} shape",
                     )
-                    st.markdown(f"**{CLASS_ICONS[shape_name]} {shape_name}**")
+                    st.markdown(f"**{meta['icon']} {shape_name}**")
+                    if st.button(
+                        f"Test {shape_name}",
+                        key=f"dash_test_{shape_name}",
+                        icon=":material/arrow_forward:",
+                        icon_position="right",
+                        width="stretch",
+                    ):
+                        st.session_state["sample_choice"] = shape_name
+                        jump_to("Image upload")
+                        st.rerun()
 
     with col_dist:
         with st.container(border=True):
             st.subheader("Dataset class balance")
-            st.caption("Equal representation across all three target classes.")
+            st.caption(
+                "Equal representation across all three target classes."
+                if not is_local_dataset
+                else "Verified counts from your local training dataset."
+            )
             st.bar_chart(
                 dataset_df,
                 x="Shape",
                 y="Images",
-                height=240,
+                height=250,
                 alt="Dataset image count per shape class",
             )
 
@@ -444,7 +680,7 @@ if section == "Dashboard":
             )
         else:
             st.caption(
-                "No predictions yet in this session. Open **Image upload** or **Camera detector** to test the model."
+                "No predictions yet in this session. Jump to **Image upload** or **Camera detector** to test the model."
             )
 
 # ---------------------------------------------------------------------------
@@ -454,7 +690,7 @@ elif section == "Image upload":
     with st.container(border=True):
         st.subheader("Upload a shape image")
         st.caption(
-            "Upload a PNG, JPG, JPEG, or WEBP image, or click a sample button below to test instantly."
+            "Upload a PNG, JPG, JPEG, or WEBP image, or click a colored sample button below to test instantly."
         )
 
         uploaded_file = st.file_uploader(
@@ -463,15 +699,30 @@ elif section == "Image upload":
             key="shape_uploader",
         )
 
-        btn_cols = st.columns([1, 1, 1, 1.2], gap="small")
+        btn_cols = st.columns([1, 1, 1, 1.1], gap="small")
         with btn_cols[0]:
-            if st.button("Sample: Heart", width="stretch", key="sample_heart"):
+            if st.button(
+                "Sample: Heart",
+                icon=":material/favorite:",
+                width="stretch",
+                key="sample_heart",
+            ):
                 st.session_state["sample_choice"] = "Heart"
         with btn_cols[1]:
-            if st.button("Sample: Star", width="stretch", key="sample_star"):
+            if st.button(
+                "Sample: Star",
+                icon=":material/star:",
+                width="stretch",
+                key="sample_star",
+            ):
                 st.session_state["sample_choice"] = "Star"
         with btn_cols[2]:
-            if st.button("Sample: Rhombus", width="stretch", key="sample_rhombus"):
+            if st.button(
+                "Sample: Rhombus",
+                icon=":material/diamond:",
+                width="stretch",
+                key="sample_rhombus",
+            ):
                 st.session_state["sample_choice"] = "Rhombus"
         with btn_cols[3]:
             if st.button("Clear sample", width="stretch", key="sample_clear"):
@@ -493,21 +744,25 @@ elif section == "Image upload":
             )
 
     active_image: Image.Image | None = None
+    display_image: Image.Image | None = None
     source_name = ""
     sig = ""
 
     if uploaded_file is not None:
         active_image = Image.open(uploaded_file)
+        display_image = active_image
         source_name = f"Upload ({uploaded_file.name})"
         sig = f"upload:{uploaded_file.name}:{uploaded_file.size}:{apply_thresh_upload}:{invert_upload}"
     elif st.session_state["sample_choice"] is not None:
         chosen = st.session_state["sample_choice"]
-        arr = generate_reference_shape(chosen, size=256)
-        active_image = Image.fromarray(arr)
+        arr_model = generate_reference_shape(chosen, size=256, colored=False)
+        arr_colored = generate_reference_shape(chosen, size=256, colored=True)
+        active_image = Image.fromarray(arr_model)
+        display_image = Image.fromarray(arr_colored)
         source_name = f"Sample ({chosen})"
         sig = f"sample:{chosen}:{apply_thresh_upload}:{invert_upload}"
 
-    if active_image is not None:
+    if active_image is not None and display_image is not None:
         flattened, preview = preprocess_image(
             active_image,
             apply_threshold=apply_thresh_upload,
@@ -516,7 +771,7 @@ elif section == "Image upload":
         pred_label, confidence, probs_df = predict_shape(model, flattened)
         render_prediction_results(
             source_name,
-            active_image,
+            display_image,
             preview,
             pred_label,
             confidence,
@@ -533,7 +788,7 @@ elif section == "Camera detector":
     with st.container(border=True):
         st.subheader("Live camera shape detector")
         st.caption(
-            "Take a photo of a dark-ink Heart, Star, or Rhombus on plain white paper for best accuracy."
+            "Take a photo of a dark-ink **Heart**, **Star**, or **Rhombus** on plain white paper for best accuracy."
         )
 
         cam_opt1, cam_opt2 = st.columns(2, gap="small")
@@ -675,4 +930,3 @@ elif section == "Model & metrics":
                     st.rerun()
         else:
             st.caption("No predictions logged in this session yet.")
-

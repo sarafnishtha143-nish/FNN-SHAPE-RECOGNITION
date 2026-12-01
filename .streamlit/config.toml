@@ -1,38 +1,38 @@
-# SHAPE.AI — White & Grey Neutral Theme
+# SHAPE.AI — White, Grey & Warm Light-Brown Bold Theme
 [theme]
 base = "light"
-primaryColor = "#27272A"
+primaryColor = "#8D6E63"
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F4F4F5"
-codeBackgroundColor = "#F4F4F5"
+codeBackgroundColor = "#F5EFEA"
 textColor = "#18181B"
-linkColor = "#27272A"
+linkColor = "#8D6E63"
 borderColor = "#E4E4E7"
 showWidgetBorder = true
 showSidebarBorder = true
-baseRadius = "8px"
-buttonRadius = "8px"
-font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseRadius = "10px"
+buttonRadius = "10px"
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
 codeFontSize = "0.85rem"
 codeTextColor = "#18181B"
-baseFontSize = 14
-baseFontWeight = 400
-headingFontSizes = ["32px", "24px", "20px", "16px", "14px", "12px"]
-headingFontWeights = [600, 600, 600, 600, 500, 500]
+baseFontSize = 15
+baseFontWeight = 500
+headingFontSizes = ["34px", "24px", "20px", "16px", "14px", "12px"]
+headingFontWeights = [800, 700, 700, 600, 600, 600]
 linkUnderline = false
-chartCategoricalColors = ["#27272A", "#52525B", "#71717A", "#A1A1AA", "#3B82F6", "#10B981", "#F59E0B"]
+chartCategoricalColors = ["#EC4899", "#A67B5B", "#52525B", "#D97706", "#71717A", "#27272A"]
 dataframeBorderColor = "#E4E4E7"
 dataframeHeaderBackgroundColor = "#F4F4F5"
-paddingTop = "2rem"
+paddingTop = "1.5rem"
 paddingBottom = "3rem"
 
 [theme.sidebar]
-backgroundColor = "#F4F4F5"
-secondaryBackgroundColor = "#E4E4E7"
-codeBackgroundColor = "#E4E4E7"
-textColor = "#18181B"
-borderColor = "#D4D4D8"
-primaryColor = "#27272A"
-dataframeHeaderBackgroundColor = "#E4E4E7"
-dataframeBorderColor = "#D4D4D8"
+backgroundColor = "#F3ECE6"
+secondaryBackgroundColor = "#E8DDD3"
+codeBackgroundColor = "#E8DDD3"
+textColor = "#1F1B18"
+borderColor = "#D7C8BA"
+primaryColor = "#8D6E63"
+dataframeHeaderBackgroundColor = "#E8DDD3"
+dataframeBorderColor = "#D7C8BA"
