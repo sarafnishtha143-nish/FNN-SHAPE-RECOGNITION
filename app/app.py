@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import tensorflow as tf
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # ---------------------------------------------------------------------------
 # Page configuration
@@ -811,17 +811,45 @@ elif section == "Camera detector":
         )
 
     if camera_frame is not None:
-        cam_pil = Image.open(camera_frame)
+        cam_pil = Image.open(camera_frame).convert("RGB")
         flattened, preview = preprocess_image(
             cam_pil,
             apply_threshold=apply_thresh_cam,
             invert_colors=invert_cam,
         )
         pred_label, confidence, probs_df = predict_shape(model, flattened)
+
+        # Draw shape name + accuracy directly onto the captured camera frame
+        cam_annotated = cam_pil.copy()
+        draw = ImageDraw.Draw(cam_annotated)
+        overlay_text = f"{pred_label}: {confidence:.2f}%"
+        try:
+            font = ImageFont.load_default(size=max(20, cam_annotated.width // 22))
+        except TypeError:
+            font = ImageFont.load_default()
+        text_bbox = draw.textbbox((16, 16), overlay_text, font=font)
+        pad = 10
+        draw.rounded_rectangle(
+            [
+                text_bbox[0] - pad,
+                text_bbox[1] - pad,
+                text_bbox[2] + pad,
+                text_bbox[3] + pad,
+            ],
+            radius=8,
+            fill=(24, 24, 27),
+        )
+        draw.text((16, 16), overlay_text, fill=(255, 255, 255), font=font)
+
+        st.success(
+            f"**Detected shape:** {pred_label}  |  **Accuracy / Confidence:** {confidence:.2f}%",
+            icon=SHAPE_STYLE.get(pred_label, SHAPE_STYLE["Rhombus"])["icon"],
+        )
+
         sig = f"camera:{camera_frame.size}:{apply_thresh_cam}:{invert_cam}"
         render_prediction_results(
             "Camera",
-            cam_pil,
+            cam_annotated,
             preview,
             pred_label,
             confidence,
