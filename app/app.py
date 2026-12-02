@@ -786,14 +786,49 @@ elif section == "Image upload":
     else:
         st.caption("Waiting for an uploaded image or sample selection.")
 
+def _draw_prediction_overlay(
+    pil_img: Image.Image, pred_label: str, confidence: float
+) -> Image.Image:
+    """Draw the detected shape name and accuracy onto an RGB PIL image."""
+    annotated = pil_img.convert("RGB").copy()
+    draw = ImageDraw.Draw(annotated)
+    overlay_text = f"{pred_label}: {confidence:.2f}%"
+    try:
+        font = ImageFont.load_default(size=max(22, annotated.width // 20))
+    except TypeError:
+        font = ImageFont.load_default()
+    text_bbox = draw.textbbox((16, 16), overlay_text, font=font)
+    pad = 10
+    draw.rounded_rectangle(
+        [
+            text_bbox[0] - pad,
+            text_bbox[1] - pad,
+            text_bbox[2] + pad,
+            text_bbox[3] + pad,
+        ],
+        radius=8,
+        fill=(24, 24, 27),
+    )
+    draw.text((16, 16), overlay_text, fill=(255, 255, 255), font=font)
+    return annotated
+
+
 # ---------------------------------------------------------------------------
-# Section 3: Camera detector (Live Video Stream)
+# Section 3: Camera detector (Live Video Stream + Cloud-Safe Snapshot)
 # ---------------------------------------------------------------------------
 elif section == "Camera detector":
     with st.container(border=True):
         st.subheader("Live video shape detector")
         st.caption(
-            "Click **START** below to stream live webcam video — the detected shape name and accuracy will appear directly on the live video screen."
+            "Use **Live video (WebRTC)** for real-time streaming with on-screen labels, or **Instant snapshot** if your network blocks WebRTC."
+        )
+
+        cam_mode = st.segmented_control(
+            "Camera mode",
+            options=["Live video (WebRTC)", "Instant snapshot (Cloud-safe)"],
+            default="Live video (WebRTC)",
+            key="cam_mode",
+            width="stretch",
         )
 
         cam_opt1, cam_opt2 = st.columns(2, gap="small")
@@ -810,70 +845,95 @@ elif section == "Camera detector":
                 key="cam_invert",
             )
 
-        try:
-            import av
-            from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
+        if cam_mode == "Live video (WebRTC)":
+            try:
+                import av
+                from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
 
-            class ShapeVideoProcessor(VideoProcessorBase):
-                def __init__(self) -> None:
-                    self.apply_thresh = apply_thresh_cam
-                    self.invert = invert_cam
+                class ShapeVideoProcessor(VideoProcessorBase):
+                    def __init__(self) -> None:
+                        self.apply_thresh = apply_thresh_cam
+                        self.invert = invert_cam
 
-                def recv(self, frame: av.VideoFrame) -> av.VideoFrame:
-                    img_rgb = frame.to_ndarray(format="rgb24")
-                    pil_img = Image.fromarray(img_rgb)
-                    flattened, _ = preprocess_image(
-                        pil_img,
-                        apply_threshold=self.apply_thresh,
-                        invert_colors=self.invert,
-                    )
-                    pred_label, confidence, _ = predict_shape(model, flattened)
-
-                    draw = ImageDraw.Draw(pil_img)
-                    overlay_text = f"{pred_label}: {confidence:.2f}%"
-                    try:
-                        font = ImageFont.load_default(
-                            size=max(22, pil_img.width // 20)
+                    def recv(self, frame: av.VideoFrame) -> av.VideoFrame:
+                        img_rgb = frame.to_ndarray(format="rgb24")
+                        pil_img = Image.fromarray(img_rgb)
+                        flattened, _ = preprocess_image(
+                            pil_img,
+                            apply_threshold=self.apply_thresh,
+                            invert_colors=self.invert,
                         )
-                    except TypeError:
-                        font = ImageFont.load_default()
-                    text_bbox = draw.textbbox((16, 16), overlay_text, font=font)
-                    pad = 10
-                    draw.rounded_rectangle(
-                        [
-                            text_bbox[0] - pad,
-                            text_bbox[1] - pad,
-                            text_bbox[2] + pad,
-                            text_bbox[3] + pad,
-                        ],
-                        radius=8,
-                        fill=(24, 24, 27),
-                    )
-                    draw.text(
-                        (16, 16), overlay_text, fill=(255, 255, 255), font=font
-                    )
+                        pred_label, confidence, _ = predict_shape(
+                            model, flattened
+                        )
+                        annotated = _draw_prediction_overlay(
+                            pil_img, pred_label, confidence
+                        )
+                        return av.VideoFrame.from_ndarray(
+                            np.array(annotated), format="rgb24"
+                        )
 
-                    return av.VideoFrame.from_ndarray(
-                        np.array(pil_img), format="rgb24"
-                    )
-
-            ctx = webrtc_streamer(
-                key="shape_live_webrtc",
-                video_processor_factory=ShapeVideoProcessor,
-                media_stream_constraints={"video": True, "audio": False},
-                rtc_configuration={
-                    "iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]
-                },
-                async_processing=True,
+                ctx = webrtc_streamer(
+                    key="shape_live_webrtc",
+                    video_processor_factory=ShapeVideoProcessor,
+                    media_stream_constraints={"video": True, "audio": False},
+                    rtc_configuration={
+                        "iceServers": [
+                            {"urls": ["stun:stun.l.google.com:19302"]},
+                            {"urls": ["stun:stun1.l.google.com:19302"]},
+                            {"urls": ["stun:stun2.l.google.com:19302"]},
+                            {"urls": ["stun:stun.cloudflare.com:3478"]},
+                        ]
+                    },
+                    video_html_attrs={
+                        "autoPlay": True,
+                        "controls": False,
+                        "muted": True,
+                    },
+                    async_processing=True,
+                )
+                if ctx.video_processor:
+                    ctx.video_processor.apply_thresh = apply_thresh_cam
+                    ctx.video_processor.invert = invert_cam
+            except ImportError:
+                st.error(
+                    "`streamlit-webrtc` and `av` are required for live video streaming. Switch to **Instant snapshot (Cloud-safe)** above or install `streamlit-webrtc av`.",
+                    title="Missing live video dependency",
+                )
+        else:
+            camera_frame = st.camera_input(
+                "Capture shape from webcam",
+                key="shape_camera_input",
             )
-            if ctx.video_processor:
-                ctx.video_processor.apply_thresh = apply_thresh_cam
-                ctx.video_processor.invert = invert_cam
-        except ImportError:
-            st.error(
-                "`streamlit-webrtc` and `av` are required for live video streaming. Install them with `pip install streamlit-webrtc av`.",
-                title="Missing live video dependency",
-            )
+            if camera_frame is not None:
+                cam_pil = Image.open(camera_frame).convert("RGB")
+                flattened, preview = preprocess_image(
+                    cam_pil,
+                    apply_threshold=apply_thresh_cam,
+                    invert_colors=invert_cam,
+                )
+                pred_label, confidence, probs_df = predict_shape(
+                    model, flattened
+                )
+                cam_annotated = _draw_prediction_overlay(
+                    cam_pil, pred_label, confidence
+                )
+                st.success(
+                    f"**Detected shape:** {pred_label}  |  **Accuracy / Confidence:** {confidence:.2f}%",
+                    icon=SHAPE_STYLE.get(
+                        pred_label, SHAPE_STYLE["Rhombus"]
+                    )["icon"],
+                )
+                sig = f"camera:{camera_frame.size}:{apply_thresh_cam}:{invert_cam}"
+                render_prediction_results(
+                    "Camera",
+                    cam_annotated,
+                    preview,
+                    pred_label,
+                    confidence,
+                    probs_df,
+                    sig,
+                )
 
 # ---------------------------------------------------------------------------
 # Section 4: Model & metrics
