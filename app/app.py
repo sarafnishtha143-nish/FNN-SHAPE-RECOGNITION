@@ -825,8 +825,8 @@ elif section == "Camera detector":
 
         cam_mode = st.segmented_control(
             "Camera mode",
-            options=["Live video (WebRTC)", "Instant snapshot (Cloud-safe)"],
-            default="Live video (WebRTC)",
+            options=["Instant snapshot (Cloud-safe)", "Live video (WebRTC)"],
+            default="Instant snapshot (Cloud-safe)",
             key="cam_mode",
             width="stretch",
         )
