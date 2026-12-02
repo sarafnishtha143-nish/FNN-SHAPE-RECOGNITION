@@ -3,7 +3,5 @@ tensorflow-cpu==2.18.0
 numpy
 pyarrow<25
 Pillow
-streamlit-webrtc
-av
 matplotlib
 scikit-learn

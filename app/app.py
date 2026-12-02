@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import io
 import os
 
 os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
@@ -195,6 +197,152 @@ def inject_visual_polish() -> None:
             <span class="float-item float-7">✦</span>
         </div>
         """
+    )
+
+
+_LIVE_CAM_COMPONENT = st.components.v2.component(
+    "live_shape_camera",
+    html="""
+    <div class="cam-wrap">
+      <div class="video-box">
+        <video id="cam-video" autoplay playsinline muted></video>
+        <div id="overlay-badge" class="overlay-badge">Waiting to start...</div>
+      </div>
+      <div class="cam-controls">
+        <button id="btn-start" type="button" class="cam-btn primary">Start live camera</button>
+        <button id="btn-stop" type="button" class="cam-btn">Stop</button>
+        <span id="cam-status" class="cam-status">Ready</span>
+      </div>
+    </div>
+    """,
+    css="""
+    .cam-wrap { display: flex; flex-direction: column; gap: 10px; font-family: inherit; }
+    .video-box {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #D7C8BA;
+      background: #18181B;
+      min-height: 260px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #cam-video { width: 100%; height: auto; display: block; object-fit: cover; }
+    .overlay-badge {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      background: rgba(24, 24, 27, 0.88);
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 18px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1.5px solid #D7C8BA;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      letter-spacing: 0.01em;
+    }
+    .cam-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .cam-btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1.5px solid #D7C8BA;
+      background: #F4F4F5;
+      color: #18181B;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cam-btn.primary { background: #8D6E63; color: #FFFFFF; border-color: #8D6E63; }
+    .cam-btn:hover { opacity: 0.92; }
+    .cam-status { font-size: 13px; font-weight: 600; color: #52525B; }
+    """,
+    js="""
+    export default function (component) {
+      const { parentElement, data, setTriggerValue } = component;
+      const video = parentElement.querySelector("#cam-video");
+      const badge = parentElement.querySelector("#overlay-badge");
+      const btnStart = parentElement.querySelector("#btn-start");
+      const btnStop = parentElement.querySelector("#btn-stop");
+      const status = parentElement.querySelector("#cam-status");
+      if (!video || !badge || !btnStart || !btnStop || !status) return;
+
+      if (data && data.overlayText) {
+        badge.textContent = data.overlayText;
+      }
+
+      if (!parentElement._camState) {
+        parentElement._camState = { stream: null, timer: null, canvas: document.createElement("canvas") };
+      }
+      const state = parentElement._camState;
+
+      const stopCam = () => {
+        if (state.timer) {
+          clearInterval(state.timer);
+          state.timer = null;
+        }
+        if (state.stream) {
+          state.stream.getTracks().forEach(t => t.stop());
+          state.stream = null;
+        }
+        video.srcObject = null;
+        status.textContent = "Camera stopped";
+      };
+
+      const startCam = async () => {
+        if (state.stream) return;
+        status.textContent = "Starting camera...";
+        try {
+          let stream;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+          } catch {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+          state.stream = stream;
+          video.srcObject = stream;
+          await video.play();
+          status.textContent = "Live detection active";
+
+          state.canvas.width = 160;
+          state.canvas.height = 160;
+          const ctx = state.canvas.getContext("2d");
+
+          state.timer = setInterval(() => {
+            if (!state.stream || video.readyState < 2) return;
+            ctx.drawImage(video, 0, 0, 160, 160);
+            const frameUrl = state.canvas.toDataURL("image/jpeg", 0.85);
+            setTriggerValue("frame", frameUrl);
+          }, 750);
+        } catch (err) {
+          status.textContent = "Camera permission denied or unavailable";
+          badge.textContent = "Camera unavailable";
+        }
+      };
+
+      btnStart.onclick = startCam;
+      btnStop.onclick = stopCam;
+
+      return () => {
+        // Keep stream alive across reruns; only user Stop or page navigation closes it
+      };
+    }
+    """,
+)
+
+
+def live_camera_widget(
+    overlay_text: str,
+    *,
+    key: str = "live_cam_v2",
+) -> Any:
+    """Render the CCv2 live webcam detector and return its trigger payload."""
+    return _LIVE_CAM_COMPONENT(
+        key=key,
+        data={"overlayText": overlay_text},
+        on_frame_change=lambda: None,
     )
 
 
@@ -814,19 +962,19 @@ elif section == "Image upload":
         st.caption("Waiting for an uploaded image or sample selection.")
 
 # ---------------------------------------------------------------------------
-# Section 3: Camera detector (Live Video Stream + Cloud-Safe Snapshot)
+# Section 3: Camera detector (Live Video + Instant Snapshot)
 # ---------------------------------------------------------------------------
 elif section == "Camera detector":
     with st.container(border=True):
         st.subheader("Live video shape detector")
         st.caption(
-            "Use **Live video (WebRTC)** for real-time streaming with on-screen labels, or **Instant snapshot** if your network blocks WebRTC."
+            "Runs directly in your browser over HTTPS (no STUN/TURN needed) and displays the detected shape name and accuracy live on the video screen."
         )
 
         cam_mode = st.segmented_control(
             "Camera mode",
-            options=["Instant snapshot (Cloud-safe)", "Live video (WebRTC)"],
-            default="Instant snapshot (Cloud-safe)",
+            options=["Live video", "Instant snapshot"],
+            default="Live video",
             key="cam_mode",
             width="stretch",
         )
@@ -845,61 +993,43 @@ elif section == "Camera detector":
                 key="cam_invert",
             )
 
-        if cam_mode == "Live video (WebRTC)":
-            try:
-                import av
-                from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
+        if cam_mode == "Live video":
 
-                class ShapeVideoProcessor(VideoProcessorBase):
-                    def __init__(self) -> None:
-                        self.apply_thresh = apply_thresh_cam
-                        self.invert = invert_cam
-
-                    def recv(self, frame: av.VideoFrame) -> av.VideoFrame:
-                        img_rgb = frame.to_ndarray(format="rgb24")
-                        pil_img = Image.fromarray(img_rgb)
-                        flattened, _ = preprocess_image(
-                            pil_img,
-                            apply_threshold=self.apply_thresh,
-                            invert_colors=self.invert,
-                        )
-                        pred_label, confidence, _ = predict_shape(
-                            model, flattened
-                        )
-                        annotated = _draw_prediction_overlay(
-                            pil_img, pred_label, confidence
-                        )
-                        return av.VideoFrame.from_ndarray(
-                            np.array(annotated), format="rgb24"
-                        )
-
-                ctx = webrtc_streamer(
-                    key="shape_live_webrtc",
-                    video_processor_factory=ShapeVideoProcessor,
-                    media_stream_constraints={"video": True, "audio": False},
-                    rtc_configuration={
-                        "iceServers": [
-                            {"urls": ["stun:stun.l.google.com:19302"]},
-                            {"urls": ["stun:stun1.l.google.com:19302"]},
-                            {"urls": ["stun:stun2.l.google.com:19302"]},
-                            {"urls": ["stun:stun.cloudflare.com:3478"]},
-                        ]
-                    },
-                    video_html_attrs={
-                        "autoPlay": True,
-                        "controls": False,
-                        "muted": True,
-                    },
-                    async_processing=True,
+            @st.fragment
+            def _live_cam_fragment() -> None:
+                last_text = st.session_state.get(
+                    "live_cam_overlay", "Click Start live camera"
                 )
-                if ctx.video_processor:
-                    ctx.video_processor.apply_thresh = apply_thresh_cam
-                    ctx.video_processor.invert = invert_cam
-            except ImportError:
-                st.error(
-                    "`streamlit-webrtc` and `av` are required for live video streaming. Switch to **Instant snapshot (Cloud-safe)** above or install `streamlit-webrtc av`.",
-                    title="Missing live video dependency",
-                )
+                cam_res = live_camera_widget(last_text, key="live_cam_v2")
+                frame_data = getattr(cam_res, "frame", None)
+                if isinstance(frame_data, str) and "," in frame_data:
+                    raw_bytes = base64.b64decode(frame_data.split(",", 1)[1])
+                    cam_pil = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+                    flattened, _ = preprocess_image(
+                        cam_pil,
+                        apply_threshold=apply_thresh_cam,
+                        invert_colors=invert_cam,
+                    )
+                    pred_label, confidence, probs_df = predict_shape(
+                        model, flattened
+                    )
+                    overlay = f"{pred_label}: {confidence:.2f}%"
+                    st.session_state["live_cam_overlay"] = overlay
+                    st.success(
+                        f"**Live Detection:** {pred_label}  |  **Accuracy / Confidence:** {confidence:.2f}%",
+                        icon=SHAPE_STYLE.get(
+                            pred_label, SHAPE_STYLE["Rhombus"]
+                        )["icon"],
+                    )
+                    st.bar_chart(
+                        probs_df,
+                        x="Shape",
+                        y="Confidence (%)",
+                        height=180,
+                        alt="Live camera class probability distribution",
+                    )
+
+            _live_cam_fragment()
         else:
             camera_frame = st.camera_input(
                 "Capture shape from webcam",
