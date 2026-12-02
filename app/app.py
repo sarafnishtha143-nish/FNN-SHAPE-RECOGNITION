@@ -782,13 +782,13 @@ elif section == "Image upload":
         st.caption("Waiting for an uploaded image or sample selection.")
 
 # ---------------------------------------------------------------------------
-# Section 3: Camera detector
+# Section 3: Camera detector (Live Video Stream)
 # ---------------------------------------------------------------------------
 elif section == "Camera detector":
     with st.container(border=True):
-        st.subheader("Live camera shape detector")
+        st.subheader("Live video shape detector")
         st.caption(
-            "Take a photo of a dark-ink **Heart**, **Star**, or **Rhombus** on plain white paper for best accuracy."
+            "Click **START** below to stream live webcam video — the detected shape name and accuracy will appear directly on the live video screen."
         )
 
         cam_opt1, cam_opt2 = st.columns(2, gap="small")
@@ -805,57 +805,70 @@ elif section == "Camera detector":
                 key="cam_invert",
             )
 
-        camera_frame = st.camera_input(
-            "Capture shape from webcam",
-            key="shape_camera_input",
-        )
-
-    if camera_frame is not None:
-        cam_pil = Image.open(camera_frame).convert("RGB")
-        flattened, preview = preprocess_image(
-            cam_pil,
-            apply_threshold=apply_thresh_cam,
-            invert_colors=invert_cam,
-        )
-        pred_label, confidence, probs_df = predict_shape(model, flattened)
-
-        # Draw shape name + accuracy directly onto the captured camera frame
-        cam_annotated = cam_pil.copy()
-        draw = ImageDraw.Draw(cam_annotated)
-        overlay_text = f"{pred_label}: {confidence:.2f}%"
         try:
-            font = ImageFont.load_default(size=max(20, cam_annotated.width // 22))
-        except TypeError:
-            font = ImageFont.load_default()
-        text_bbox = draw.textbbox((16, 16), overlay_text, font=font)
-        pad = 10
-        draw.rounded_rectangle(
-            [
-                text_bbox[0] - pad,
-                text_bbox[1] - pad,
-                text_bbox[2] + pad,
-                text_bbox[3] + pad,
-            ],
-            radius=8,
-            fill=(24, 24, 27),
-        )
-        draw.text((16, 16), overlay_text, fill=(255, 255, 255), font=font)
+            import av
+            from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
 
-        st.success(
-            f"**Detected shape:** {pred_label}  |  **Accuracy / Confidence:** {confidence:.2f}%",
-            icon=SHAPE_STYLE.get(pred_label, SHAPE_STYLE["Rhombus"])["icon"],
-        )
+            class ShapeVideoProcessor(VideoProcessorBase):
+                def __init__(self) -> None:
+                    self.apply_thresh = apply_thresh_cam
+                    self.invert = invert_cam
 
-        sig = f"camera:{camera_frame.size}:{apply_thresh_cam}:{invert_cam}"
-        render_prediction_results(
-            "Camera",
-            cam_annotated,
-            preview,
-            pred_label,
-            confidence,
-            probs_df,
-            sig,
-        )
+                def recv(self, frame: av.VideoFrame) -> av.VideoFrame:
+                    img_rgb = frame.to_ndarray(format="rgb24")
+                    pil_img = Image.fromarray(img_rgb)
+                    flattened, _ = preprocess_image(
+                        pil_img,
+                        apply_threshold=self.apply_thresh,
+                        invert_colors=self.invert,
+                    )
+                    pred_label, confidence, _ = predict_shape(model, flattened)
+
+                    draw = ImageDraw.Draw(pil_img)
+                    overlay_text = f"{pred_label}: {confidence:.2f}%"
+                    try:
+                        font = ImageFont.load_default(
+                            size=max(22, pil_img.width // 20)
+                        )
+                    except TypeError:
+                        font = ImageFont.load_default()
+                    text_bbox = draw.textbbox((16, 16), overlay_text, font=font)
+                    pad = 10
+                    draw.rounded_rectangle(
+                        [
+                            text_bbox[0] - pad,
+                            text_bbox[1] - pad,
+                            text_bbox[2] + pad,
+                            text_bbox[3] + pad,
+                        ],
+                        radius=8,
+                        fill=(24, 24, 27),
+                    )
+                    draw.text(
+                        (16, 16), overlay_text, fill=(255, 255, 255), font=font
+                    )
+
+                    return av.VideoFrame.from_ndarray(
+                        np.array(pil_img), format="rgb24"
+                    )
+
+            ctx = webrtc_streamer(
+                key="shape_live_webrtc",
+                video_processor_factory=ShapeVideoProcessor,
+                media_stream_constraints={"video": True, "audio": False},
+                rtc_configuration={
+                    "iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]
+                },
+                async_processing=True,
+            )
+            if ctx.video_processor:
+                ctx.video_processor.apply_thresh = apply_thresh_cam
+                ctx.video_processor.invert = invert_cam
+        except ImportError:
+            st.error(
+                "`streamlit-webrtc` and `av` are required for live video streaming. Install them with `pip install streamlit-webrtc av`.",
+                title="Missing live video dependency",
+            )
 
 # ---------------------------------------------------------------------------
 # Section 4: Model & metrics
