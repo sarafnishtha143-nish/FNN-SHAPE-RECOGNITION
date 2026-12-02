@@ -390,6 +390,33 @@ def jump_to(target_section: str) -> None:
     st.session_state["nav_section"] = target_section
 
 
+def _draw_prediction_overlay(
+    pil_img: Image.Image, pred_label: str, confidence: float
+) -> Image.Image:
+    """Draw the detected shape name and accuracy onto an RGB PIL image."""
+    annotated = pil_img.convert("RGB").copy()
+    draw = ImageDraw.Draw(annotated)
+    overlay_text = f"{pred_label}: {confidence:.2f}%"
+    try:
+        font = ImageFont.load_default(size=max(22, annotated.width // 20))
+    except TypeError:
+        font = ImageFont.load_default()
+    text_bbox = draw.textbbox((16, 16), overlay_text, font=font)
+    pad = 10
+    draw.rounded_rectangle(
+        [
+            text_bbox[0] - pad,
+            text_bbox[1] - pad,
+            text_bbox[2] + pad,
+            text_bbox[3] + pad,
+        ],
+        radius=8,
+        fill=(24, 24, 27),
+    )
+    draw.text((16, 16), overlay_text, fill=(255, 255, 255), font=font)
+    return annotated
+
+
 def render_prediction_results(
     source_label: str,
     original_image: Image.Image,
@@ -785,33 +812,6 @@ elif section == "Image upload":
         )
     else:
         st.caption("Waiting for an uploaded image or sample selection.")
-
-def _draw_prediction_overlay(
-    pil_img: Image.Image, pred_label: str, confidence: float
-) -> Image.Image:
-    """Draw the detected shape name and accuracy onto an RGB PIL image."""
-    annotated = pil_img.convert("RGB").copy()
-    draw = ImageDraw.Draw(annotated)
-    overlay_text = f"{pred_label}: {confidence:.2f}%"
-    try:
-        font = ImageFont.load_default(size=max(22, annotated.width // 20))
-    except TypeError:
-        font = ImageFont.load_default()
-    text_bbox = draw.textbbox((16, 16), overlay_text, font=font)
-    pad = 10
-    draw.rounded_rectangle(
-        [
-            text_bbox[0] - pad,
-            text_bbox[1] - pad,
-            text_bbox[2] + pad,
-            text_bbox[3] + pad,
-        ],
-        radius=8,
-        fill=(24, 24, 27),
-    )
-    draw.text((16, 16), overlay_text, fill=(255, 255, 255), font=font)
-    return annotated
-
 
 # ---------------------------------------------------------------------------
 # Section 3: Camera detector (Live Video Stream + Cloud-Safe Snapshot)
